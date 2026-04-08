@@ -1,0 +1,38 @@
+{
+  "name": "match3-game",
+  "version": "1.0.0",
+  "description": "Match3 消消乐游戏 - 完整测试套件",
+  "private": true,
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "build": "npm run build:server && npm run build:client",
+    "build:server": "cd server && npm run build",
+    "build:client": "cd client && npm run build",
+    "test": "npm run test:server && npm run test:client",
+    "test:server": "cd server && npm test",
+    "test:client": "cd client && npm run test:run",
+    "test:unit": "npm run test:unit:server && npm run test:unit:client",
+    "test:unit:server": "cd server && npm run test:unit",
+    "test:unit:client": "cd client && npm run test:run",
+    "test:integration": "cd server && npm run test:integration",
+    "test:e2e": "cd client && npx playwright test",
+    "typecheck": "npm run typecheck:server && npm run typecheck:client",
+    "typecheck:server": "cd server && npx tsc --noEmit -p tsconfig.test.json",
+    "typecheck:client": "cd client && npx tsc --noEmit",
+    "test:coverage:server": "cd server && npm run test:coverage",
+    "test:coverage:client": "cd client && npm run test:coverage",
+    "install:all": "npm install && cd server && npm install && cd ../client && npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

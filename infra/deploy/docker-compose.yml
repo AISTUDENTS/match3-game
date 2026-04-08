@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  # PostgreSQL 数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: match3-postgres
+    environment:
+      POSTGRES_USER: match3
+      POSTGRES_PASSWORD: match3_password
+      POSTGRES_DB: match3_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../sql/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U match3 -d match3_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - match3-network
+
+  # Redis 缓存
+  redis:
+    image: redis:7-alpine
+    container_name: match3-redis
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - match3-network
+
+  # 游戏服务端
+  server:
+    build:
+      context: ../../server
+      dockerfile: ../infra/deploy/Dockerfile
+    container_name: match3-server
+    environment:
+      - DATABASE_URL=postgresql://match3:match3_password@postgres:5432/match3_db
+      - REDIS_URL=redis://redis:6379
+      - PORT=3000
+      - NODE_ENV=production
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - match3-network
+    restart: unless-stopped
+
+  # pgAdmin (开发环境)
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: match3-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@match3.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    ports:
+      - "5050:80"
+    depends_on:
+      - postgres
+    networks:
+      - match3-network
+    profiles:
+      - dev
+
+  # RedisInsight (开发环境)
+  redisinsight:
+    image: redis/redisinsight
+    container_name: match3-redisinsight
+    ports:
+      - "5540:5540"
+    depends_on:
+      - redis
+    networks:
+      - match3-network
+    profiles:
+      - dev
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  match3-network:
+    driver: bridge

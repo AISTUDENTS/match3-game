@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(uuid())
+  nickname        String    @db.VarChar(32)
+  avatar          String?   @db.VarChar(255)
+  region          String    @default("global") @db.VarChar(16)
+  coins           Int       @default(0)
+  pointsBalance   Int       @default(0)  @map("points_balance")
+  rechargeTotal   Int       @default(0)  @map("recharge_total")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  lastLoginAt     DateTime? @map("last_login_at")
+  isActive        Boolean   @default(true) @map("is_active")
+  
+  levelProgress   LevelProgress[]
+  items           UserItem[]
+  scores          Score[]
+  gameSessions    GameSession[]
+  orders          Order[]
+  friendsSent     Friend[] @relation("FriendsSent")
+  friendsReceived Friend[] @relation("FriendsReceived")
+  battleRecordsP1 BattleRecord[] @relation("BattlePlayer1")
+  battleRecordsP2 BattleRecord[] @relation("BattlePlayer2")
+  battleWins      BattleRecord[] @relation("BattleWinner")
+
+  @@index([region])
+  @@index([createdAt])
+  @@index([isActive])
+  @@map("users")
+}
+
+model LevelProgress {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  levelId     Int      @map("level_id")
+  bestScore   Int      @default(0) @map("best_score")
+  stars       Int      @default(0)
+  unlocked    Boolean  @default(false)
+  completedAt DateTime? @map("completed_at")
+  playCount   Int      @default(0) @map("play_count")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, levelId])
+  @@index([userId])
+  @@index([levelId])
+  @@map("level_progress")
+}
+
+model UserItem {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  itemType  String   @map("item_type") @db.VarChar(32)
+  quantity  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemType])
+  @@index([userId])
+  @@map("user_items")
+}
+
+model Score {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  levelId     Int       @map("level_id")
+  score       Int
+  moves       Int
+  combo       Int       @default(0)
+  itemsUsed   String[]  @default([]) @map("items_used")
+  timestamp   DateTime  @default(now())
+  
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([levelId])
+  @@index([score])
+  @@map("scores")
+}
+
+enum GameSessionState {
+  PLAYING
+  PAUSED
+  COMPLETED
+  ABANDONED
+  TIMEOUT
+}
+
+model GameSession {
+  id          String           @id @default(uuid())
+  userId      String           @map("user_id")
+  levelId     Int              @map("level_id")
+  boardState  Json             @map("board_state")
+  score       Int              @default(0)
+  movesLeft   Int              @map("moves_left")
+  timeLeft    Int?             @map("time_left")
+  combo       Int              @default(0)
+  itemsUsed   String[]         @default([]) @map("items_used")
+  state       GameSessionState @default(PLAYING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+  endedAt     DateTime?        @map("ended_at")
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([state])
+  @@map("game_sessions")
+}
+
+enum OrderType {
+  RECHARGE
+  ITEM_PURCHASE
+  LEVEL_UNLOCK
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  WECHAT
+  ALIPAY
+  APPLE
+  GOOGLE
+}
+
+model Order {
+  id            String        @id @default(uuid())
+  orderNo       String        @unique @map("order_no") @db.VarChar(64)
+  userId        String        @map("user_id")
+  orderType     OrderType     @map("order_type")
+  amount        Int           
+  currency      String        @default("CNY") @db.VarChar(8)
+  status        OrderStatus   @default(PENDING)
+  paymentMethod PaymentMethod? @map("payment_method")
+  paidAt        DateTime?     @map("paid_at")
+  completedAt   DateTime?     @map("completed_at")
+  metadata      Json?         
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([orderNo])
+  @@index([status])
+  @@map("orders")
+}
+
+enum FriendStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+model Friend {
+  id          String       @id @default(uuid())
+  requesterId String       @map("requester_id")
+  addresseeId String       @map("addressee_id")
+  status      FriendStatus @default(PENDING)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  requester   User         @relation("FriendsSent", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   User         @relation("FriendsReceived", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId])
+  @@index([addresseeId])
+  @@map("friends")
+}
+
+model BattleRecord {
+  id           String    @id @default(uuid())
+  roomId       String    @map("room_id") @db.VarChar(64)
+  player1Id    String    @map("player1_id")
+  player2Id    String    @map("player2_id")
+  winnerId     String?   @map("winner_id")
+  player1Score Int       @default(0) @map("player1_score")
+  player2Score Int       @default(0) @map("player2_score")
+  duration     Int?      
+  createdAt    DateTime  @default(now()) @map("created_at")
+  endedAt      DateTime? @map("ended_at")
+
+  player1      User      @relation("BattlePlayer1", fields: [player1Id], references: [id], onDelete: Cascade)
+  player2      User      @relation("BattlePlayer2", fields: [player2Id], references: [id], onDelete: Cascade)
+  winner       User?     @relation("BattleWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@index([roomId])
+  @@index([player1Id])
+  @@index([player2Id])
+  @@index([winnerId])
+  @@map("battle_records")
+}

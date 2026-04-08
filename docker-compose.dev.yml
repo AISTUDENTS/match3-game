@@ -1,0 +1,106 @@
+# ============================================
+# Match3 Game - 开发环境 Docker Compose 配置
+# 包含开发工具和调试功能
+# ============================================
+
+version: '3.8'
+
+services:
+  # ==========================================
+  # PGAdmin - 数据库管理工具
+  # ==========================================
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: match3-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@match3.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin}
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    ports:
+      - "${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+    networks:
+      - match3-network
+
+  # ==========================================
+  # RedisInsight - Redis管理工具
+  # ==========================================
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: match3-redisinsight
+    restart: unless-stopped
+    ports:
+      - "${REDISINSIGHT_PORT:-5540}:5540"
+    volumes:
+      - redisinsight_data:/data
+    depends_on:
+      - redis
+    networks:
+      - match3-network
+
+  # ==========================================
+  # Prometheus - 指标收集
+  # ==========================================
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: match3-prometheus
+    restart: unless-stopped
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "${PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - match3-network
+
+  # ==========================================
+  # Grafana - 可视化监控
+  # ==========================================
+  grafana:
+    image: grafana/grafana:latest
+    container_name: match3-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    ports:
+      - "${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infra/monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./infra/monitoring/grafana/datasources:/etc/grafana/provisioning/datasources:ro
+    depends_on:
+      - prometheus
+    networks:
+      - match3-network
+
+# ============================================
+# 数据卷
+# ============================================
+volumes:
+  pgadmin_data:
+    driver: local
+  redisinsight_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+# ============================================
+# 网络 (继承主compose)
+# ============================================
+networks:
+  match3-network:
+    external: true

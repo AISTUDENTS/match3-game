@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <title>消消乐 - Match3 Adventure</title>
+    <link rel="stylesheet" href="src/styles/main.css">
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="loading">
+            <h1>消消乐</h1>
+            <p>Match3 Adventure</p>
+            <div class="loading-spinner"></div>
+        </div>
+    </div>
+
+    <script>
+        // 隐藏加载画面
+        window.addEventListener('load', () => {
+            setTimeout(() => {
+                const loading = document.getElementById('loading');
+                loading.classList.add('hidden');
+            }, 1000);
+        });
+    </script>
+    <script type="module" src="src/main.ts"></script>
+</body>
+</html>

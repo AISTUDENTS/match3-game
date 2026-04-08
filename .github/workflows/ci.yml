@@ -1,0 +1,276 @@
+name: CI - Test Suite
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  # 服务端单元测试
+  server-unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./server
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./server/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run unit tests
+      run: npm run test:unit
+      env:
+        REDIS_URL: redis://localhost:6379
+        NODE_ENV: test
+
+  # 服务端集成测试
+  server-integration-tests:
+    runs-on: ubuntu-latest
+    needs: server-unit-tests
+    defaults:
+      run:
+        working-directory: ./server
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./server/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run integration tests
+      run: npm run test:integration
+      env:
+        REDIS_URL: redis://localhost:6379
+        NODE_ENV: test
+
+  # 服务端覆盖率报告
+  server-coverage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./server
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./server/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run tests with coverage
+      run: npm run test:coverage
+      env:
+        REDIS_URL: redis://localhost:6379
+        NODE_ENV: test
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        files: ./server/coverage/lcov.info
+        flags: server
+        name: server-coverage
+
+  # 客户端单元测试
+  client-unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./client
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./client/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run unit tests
+      run: npm run test:run
+
+  # 客户端覆盖率报告
+  client-coverage:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./client
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./client/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run tests with coverage
+      run: npm run test:coverage
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        files: ./client/coverage/lcov.info
+        flags: client
+        name: client-coverage
+
+  # E2E测试 (Playwright)
+  e2e-tests:
+    runs-on: ubuntu-latest
+    needs: [server-unit-tests, client-unit-tests]
+    defaults:
+      run:
+        working-directory: ./client
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: |
+          ./client/package-lock.json
+          ./server/package-lock.json
+
+    - name: Install client dependencies
+      run: npm ci
+
+    - name: Install Playwright
+      run: npx playwright install --with-deps
+
+    - name: Install server dependencies
+      working-directory: ./server
+      run: npm ci
+
+    - name: Build client
+      run: npm run build
+
+    - name: Run E2E tests
+      run: npx playwright test
+      env:
+        REDIS_URL: redis://localhost:6379
+        NODE_ENV: test
+
+    - name: Upload Playwright report
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: playwright-report
+        path: ./client/playwright-report/
+        retention-days: 30
+
+  # 类型检查
+  type-check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [server, client]
+
+    defaults:
+      run:
+        working-directory: ./${{ matrix.project }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./${{ matrix.project }}/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run TypeScript compiler
+      run: npx tsc --noEmit
+
+  # Lint检查 (如果配置了eslint/prettier)
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [server, client]
+
+    defaults:
+      run:
+        working-directory: ./${{ matrix.project }}
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ./${{ matrix.project }}/package-lock.json
+
+    - name: Install dependencies
+      run: npm ci
+
+    - name: Run lint (if available)
+      run: npm run lint --if-present
